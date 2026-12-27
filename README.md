@@ -1,58 +1,115 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Book Catalog API (`katalog-buku-api`)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+REST API berbasis Laravel 13 untuk manajemen katalog buku yang terintegrasi dengan **Open Library API** secara asinkron (*queue*), lengkap dengan mekanisme anti-duplikasi, resolusi konflik **Last-Write-Wins**, *retry* otomatis saat terjadi gangguan koneksi, serta pencatatan riwayat sinkronisasi (`SyncLog`).
 
-## About Laravel
+## Fitur Utama
+- **Manajemen Katalog Buku (CRUD):** Endpoint API untuk membaca, menambah, mengubah, dan menghapus data buku lokal.
+- **Sinkronisasi Asinkron (`SyncBooksJob`):** Permintaan sinkronisasi masuk ke antrean (*queue*) dan langsung mengembalikan status `202 Accepted` tanpa memblokir *request* pengguna.
+- **Integrasi `OpenLibraryService`:** Mengambil data buku dari `https://openlibrary.org/search.json`.
+- **Anti-Duplikasi:** Data buku dikenali berdasarkan `external_id` sehingga sinkronisasi ulang data yang sama tidak membuat baris duplikat.
+- **Resolusi Konflik (Last-Write-Wins):** Membandingkan waktu pembaruan data lokal dengan `source_timestamp` dari API. Data lokal yang lebih baru dipertahankan, sedangkan data API yang lebih baru akan memperbarui data lokal.
+- **Error Handling & Retry:** Kegagalan koneksi atau *timeout* dicoba ulang otomatis dan pesan error-nya dicatat di `error_message` pada tabel riwayat sinkronisasi.
+- **Riwayat Sinkronisasi (`SyncLog`):** Menyimpan `started_at`, `finished_at`, `total_fetched`, `total_inserted`, `total_updated`, dan `error_message`.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Teknologi
+- PHP & Laravel 13 (`v13.49.0`)
+- MySQL (Laragon)
+- Laravel Queue (`SyncBooksJob`)
+- Open Library Search API
+- Insomnia (pengujian API)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Cara Instalasi & Menjalankan Secara Lokal
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1. **Clone repositori dan masuk ke folder proyek:**
+   ```bash
+   git clone [https://github.com/nadzifatussariroh-ship-it/katalog-buku-api.git](https://github.com/nadzifatussariroh-ship-it/katalog-buku-api.git)
+   cd katalog-buku-api
+   ```
 
-## Learning Laravel
+2. **Install dependensi Composer:**
+   ```bash
+   composer install
+   ```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+3. **Salin file environment & generate app key:**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+4. **Konfigurasi `.env`:**
+   Sesuaikan pengaturan database MySQL dan driver queue di file `.env` (sesuai konfigurasi Laragon/lokal masing-masing), misalnya:
+   ```env
+   DB_CONNECTION=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=db_katalog_buku
+   DB_USERNAME=root
+   DB_PASSWORD=
+   ```
+   *(Pastikan juga konfigurasi `QUEUE_CONNECTION` sesuai driver queue yang digunakan di proyek ini.)*
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+5. **Jalankan migrasi database:**
+   ```bash
+   php artisan migrate
+   ```
 
-## Agentic Development
+6. **Jalankan server dan queue worker di 2 terminal terpisah:**
+   - Terminal 1 (Server API):
+     ```bash
+     php artisan serve
+     ```
+   - Terminal 2 (Queue Worker untuk sinkronisasi):
+     ```bash
+     php artisan queue:work
+     ```
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Daftar Endpoint API
 
-```bash
-composer require laravel/boost --dev
+Base URL lokal: `http://127.0.0.1:8000`
 
-php artisan boost:install
-```
+| Method | Endpoint | Controller / Action | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/books` | `BookController@index` | Menampilkan daftar buku lokal |
+| `POST` | `/api/books` | `BookController@store` | Menambahkan data buku baru secara manual |
+| `GET` | `/api/books/{book}` | `BookController@show` | Menampilkan detail buku beserta relasi `sync_log` |
+| `PUT` / `PATCH` | `/api/books/{book}` | `BookController@update` | Memperbarui data buku lokal |
+| `DELETE` | `/api/books/{book}` | `BookController@destroy` | Menghapus data buku lokal |
+| `POST` | `/api/books/sync` | `SyncController@syncBooks` | Memasukkan permintaan sinkronisasi ke queue (`202 Accepted`) |
+| `GET` | `/api/sync-logs` | `SyncController@logs` | Menampilkan riwayat sinkronisasi (terpaginasi) |
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+> **Catatan:** Route bawaan `GET /api/user` (`routes/api.php:8`) tersedia dari instalasi awal Laravel dan tidak digunakan dalam alur utama katalog buku.
 
-## Contributing
+### Contoh Request Sinkronisasi
+- **Method & URL:** `POST http://127.0.0.1:8000/api/books/sync`
+- **Header:** `Content-Type: application/json`
+- **Body (JSON):**
+  ```json
+  {
+      "q": "laravel",
+      "limit": 5
+  }
+  ```
+- **Contoh Respons (`202 Accepted`):**
+  ```json
+  {
+      "message": "Permintaan sinkronisasi telah masuk ke antrean (queue).",
+      "data": {
+          "q": "laravel",
+          "limit": 5,
+          "page": 1,
+          "source_timestamp": null
+      }
+  }
+  ```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Ringkasan Pengujian
 
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Log ID | Skenario | Hasil |
+| :---: | :--- | :--- |
+| 1 | Tarikan awal | `total_fetched: 5`, `total_inserted: 5`, `total_updated: 0` |
+| 2 | Anti-duplikasi | `total_inserted: 0`, `total_updated: 0` |
+| 3 | Konflik A (*Local Win*) | `total_updated: 0`, data lokal dipertahankan |
+| 4 | Konflik B (*API Win*) | `total_updated: 1`, data lokal diperbarui dari API |
+| 5–7 | Simulasi offline / error koneksi | Percobaan gagal tercatat (`cURL error 6: Could not resolve host: openlibrary.org`) |
+| 8 | Pemulihan otomatis saat online | Job selesai (`DONE`), `error_message: null`, tanpa duplikasi |
